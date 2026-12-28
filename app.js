@@ -315,22 +315,25 @@ function kural(id) {
 }
 
 /* ---------- Sureler ---------- */
+/* mushaf ayet gülü */
+const arRakam = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const gul = n => `<span class="an${n > 99 ? ' uc' : ''}" role="img" aria-label="${n}. ayet"><i>${arRakam(n)}</i></span>`;
 const duz = x => x.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f’'\- ]/g, '').replace(/ı/g, 'i');
 function sureler() {
   const son = al('s:son');
-  ana.innerHTML = `<section class="bant sir"><div class="okuma"><div><h1>Kur’an-ı Kerim</h1><p class="soluk">Mushaf sayfalarında oku veya bir sureyi açıp ayet ayet çalış.</p></div>
+  ana.innerHTML = `<section class="bant sir"><div class="okuma"><div><h1>Kur’an-ı Kerim</h1><p class="soluk">Bir sureye dokunup mushaftan oku. Ayet ayet çalışmak için ezber sırasını seç.</p></div>
    <div class="sira"><a class="dg ana" href="#sayfa-${son || 0}">${son ? `${son}. sayfadan devam et` : 'Mushafı aç'}</a></div></div></section>
   <section class="bant"><div class="sira ustarac"><label class="ara"><span class="gizli">Sure ara</span><input id="ara" type="search" placeholder="Sure adı veya numarası" autocomplete="off"></label>
    ${[['mushaf', 'Mushaf sırası'], ['ezber', 'Ezber sırası'], ['cuz', 'Cüzler']].map(x => `<button class="dg kucuk" data-d="${x[0]}">${x[1]}</button>`).join('')}</div><div id="sl"></div></section>`;
   const ciz = () => { const q = duz($('#ara').value), d = ayar.duzen || 'mushaf'; $$('[data-d]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === d));
     if (d === 'cuz' && !q) { $('#sl').innerHTML = `<div class="cuzler">${DIZIN.cuz.map((g, i) => { const [s, a] = ayetBul(g); return `<a href="#sayfa-${sayfaBul(g)}"><b>${i + 1}. cüz</b><span class="soluk">${sure(s).ad} ${a}</span></a>`; }).join('')}</div>`; return; }
     const l = (d === 'ezber' ? EZBER_SIRA() : SURELER).filter(s => !q || duz(s.ad).includes(q) || String(s.no) === q);
-    $('#sl').innerHTML = l.length ? `<div class="sliste">${l.map(s => `<a href="#sure-${s.no}" class="${ezberli(s) === s.a.length ? 'v' : ''}"><span class="no">${s.no}</span><div><b>${s.ad}</b>${ilerNokta(s)}</div><span class="ar">${s.ar}</span></a>`).join('')}</div>` : '<p class="soluk">Bu ada uyan sure yok. Adın bir bölümünü veya sure numarasını yaz.</p>'; };
+    $('#sl').innerHTML = l.length ? `<div class="sliste">${l.map(s => `<a href="${d === 'ezber' ? `#sure-${s.no}` : `#sayfa-${sayfaBul(s.bas + 1)}-${s.no}`}" class="${ezberli(s) === s.a.length ? 'v' : ''}"><span class="no">${s.no}</span><div><b>${s.ad}</b>${ilerNokta(s)}</div><span class="ar">${s.ar}</span></a>`).join('')}</div>` : '<p class="soluk">Bu ada uyan sure yok. Adın bir bölümünü veya sure numarasını yaz.</p>'; };
   $('#ara').oninput = ciz; $$('[data-d]').forEach(b => b.onclick = () => { ayar.duzen = b.dataset.d; $('#ara').value = ''; yerel(); ciz(); }); ciz();
 }
 
 /* ---------- Mushaf sayfaları ---------- */
-async function sayfaAc(p) {
+async function sayfaAc(p, ilk) {
   if (!(p >= 0 && p <= 604)) return git('sureler');
   const genis = matchMedia('(min-width:1080px)'); let y = 0, secili = null, yazilan = 0;
   ana.innerHTML = `<section class="mus"><div class="mbar"><a class="dg kucuk" href="#sureler" aria-label="Sure listesine dön">${ikon('geri')}</a>
@@ -344,20 +347,23 @@ async function sayfaAc(p) {
   const basi = q => genis.matches ? q - q % 2 : q, adim = () => genis.matches ? 2 : 1, aralik = q => [SAYFA[q], (SAYFA[q + 1] || 6237) - 1];
   const yaprak = q => { const [g1, g2] = aralik(q); let h = '', acik = false;
     for (let g = g1; g <= g2; g++) { const [s, a] = ayetBul(g), x = sure(s);
-      if (a === 1) { if (acik) h += '</p>'; h += `<div class="levha">${KARO}${KARO}<span class="ar">${x.ar}</span></div>${s !== 1 && s !== 9 ? `<p class="ar besm">${SURELER[0].a[0].m}</p>` : ''}`; acik = false; }
+      if (a === 1) { if (acik) h += '</p>'; h += `<div class="levha" data-s="${s}"><span class="ar">سُورَةُ ${x.ar}</span></div>${s !== 1 && s !== 9 ? `<p class="ar besm">${SURELER[0].a[0].m}</p>` : ''}`; acik = false; }
       if (!acik) { h += '<p class="ar metn">'; acik = true; }
-      h += `<span class="ay ${al(`a:${s}:${a}`) ? 'v' : ''}" data-y="${s}:${a}">${ayetHtml(x.a[a - 1], ayar.renk)}${DIZIN.secde.includes(g) ? '<span class="secde" title="Secde ayeti">۩</span>' : ''}\u00a0<span class="an${a > 99 ? ' uc' : ''}">${a}</span></span> `; }
-    return `<article class="yaprak"><div class="tepe"><span>${sure(ayetBul(g1)[0]).ad}</span><span>${cuzBul(g1)}. cüz</span></div>${h}</p><div class="dip">${q || ''}</div></article>`; };
+      h += `<span class="ay ${al(`a:${s}:${a}`) ? 'v' : ''}" data-y="${s}:${a}">${ayetHtml(x.a[a - 1], ayar.mrenk)}${DIZIN.secde.includes(g) ? '<span class="secde" title="Secde ayeti">۩</span>' : ''}\u00a0${gul(a)}</span> `; }
+    return `<article class="yaprak"><div class="tepe"><span class="ar">الجزء ${arRakam(cuzBul(g1))}</span><span class="ar">${q ? arRakam(q) : ''}</span><span class="ar">${sure(ayetBul(g1)[0]).ar}</span></div><div class="cerceve">${h}</p></div></article>`; };
   const ciz = async q => { q = Math.max(0, Math.min(604, q)); p = q; const b = basi(q), l = [b, ...(genis.matches && b < 604 ? [b + 1] : [])], j = ++y;
     const ss = new Set(); for (const w of l) { const [g1, g2] = aralik(w); for (let s = ayetBul(g1)[0]; s <= ayetBul(g2)[0]; s++) ss.add(s); }
     try { await Promise.all([...ss].map(yukle)); } catch { if (j === y) $('#kitap').innerHTML = '<p class="bekle">Sayfa yüklenemedi. Bağlantını kontrol edip yeniden dene.</p>'; return false; }
     if (j !== y || !$('#kitap')) return false;
     kapat(); $('#kitap').className = 'kitap' + (l.length > 1 ? ' cift' : ''); $('#kitap').innerHTML = l.map(yaprak).join('');
+    /* ayet gülü son kelimeden kopup satır başına düşmesin */
+    $$('#kitap .ay').forEach(e => { const k = $$('.kl', e).pop(), b = document.createElement('span'); if (!k) return; b.className = 'bag'; k.before(b); while (b.nextSibling) b.append(b.nextSibling); });
     $('#mp').value = q; $('#mc').value = sayfaBul(DIZIN.cuz[cuzBul(aralik(q)[0]) - 1]); const o = $('#ms option[value$=":' + ayetBul(aralik(q)[0])[0] + '"]'); if (o) o.selected = true;
-    $('#mr').setAttribute('aria-pressed', !!ayar.renk); $('#ile').disabled = b + adim() > 604; $('#ger').disabled = b === 0;
+    $('#mr').setAttribute('aria-pressed', !!ayar.mrenk); $('#ile').disabled = b + adim() > 604; $('#ger').disabled = b === 0;
     try { history.replaceState(null, '', '#sayfa-' + q); } catch {}
     clearTimeout(yazilan); yazilan = setTimeout(() => { if (q) yaz('s:son', q); }, 1500); return true; };
   const git2 = async (q, ust = true) => { sus(); await ciz(q); if (ust) scrollTo(0, 0); };
+  const gosterSure = s => { const o = $(`#ms option[value$=":${s}"]`); if (o) o.selected = true; const l = $(`.levha[data-s="${s}"]`); if (l && l.getBoundingClientRect().top > innerHeight * .4) l.scrollIntoView({block: 'start'}); };
   const kapat = () => { secili = null; $('#tab').hidden = true; $$('.ay.secili').forEach(e => e.classList.remove('secili')); };
   const oku = async g => { kapat(); sus(); const j = sira;
     for (; g <= 6236; g++) { const [s, a] = ayetBul(g), q = sayfaBul(g); if (basi(q) !== basi(p)) { if (!await ciz(q) || j !== sira) return; scrollTo(0, 0); }
@@ -368,11 +374,12 @@ async function sayfaAc(p) {
     t.innerHTML = `<div class="gez"><b>${sure(s).ad} suresi, ${a}. ayet</b><button class="dg kucuk" id="tk" aria-label="Kapat">${ikon('kapat')}</button></div><p style="font-weight:600">${x.o}</p><p class="soluk">${x.t}</p><div class="sira"><button class="dg kucuk ana" id="td">${ikon('cal')}Buradan dinle</button><button class="dg kucuk" id="te" aria-pressed="${!!al(`a:${s}:${a}`)}">Ezberledim</button><a class="dg kucuk" href="#sure-${s}-${a}">Bu ayeti çalış</a></div>`;
     t.hidden = false; $('#tk').onclick = kapat; $('#td').onclick = () => oku(genel(s, a)); $('#te').onclick = b => { const v = al(`a:${s}:${a}`) ? 0 : 1; ezberle(s, a, v); b.currentTarget.setAttribute('aria-pressed', !!v); el.classList.toggle('v', !!v); }; };
   $('#ile').onclick = () => git2(basi(p) + adim()); $('#ger').onclick = () => git2(basi(p) - adim()); $('#mo').onclick = () => oku(secili ? genel(...secili.dataset.y.split(':').map(Number)) : aralik(basi(p))[0]);
-  $('#ms').onchange = $('#mc').onchange = $('#mp').onchange = e => git2(+e.target.value.split(':')[0]); $('#mr').onclick = () => { ayar.renk = ayar.renk ? 0 : 1; yerel(); git2(p, false); };
+  $('#ms').onchange = async e => { const [q, s] = e.target.value.split(':'); await git2(+q); gosterSure(s); };
+  $('#mc').onchange = $('#mp').onchange = e => git2(+e.target.value); $('#mr').onclick = () => { ayar.mrenk = ayar.mrenk ? 0 : 1; yerel(); git2(p, false); };
   let bx = null; $('#kitap').ontouchstart = e => bx = [e.touches[0].clientX, e.touches[0].clientY]; $('#kitap').ontouchend = e => { if (!bx) return; const d = e.changedTouches[0], dx = d.clientX - bx[0], dy = d.clientY - bx[1]; bx = null; if (Math.abs(dx) > 70 && Math.abs(dy) < 50) dx > 0 ? $('#ile').click() : $('#ger').click(); };
   const tus = e => { if (/SELECT|INPUT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') $('#ile').click(); if (e.key === 'ArrowRight') $('#ger').click(); if (e.key === 'Escape') kapat(); }, boy = () => { sus(); ciz(p); };
   addEventListener('keydown', tus); genis.addEventListener('change', boy); cikis = () => { y++; clearTimeout(yazilan); if (p) yaz('s:son', p); removeEventListener('keydown', tus); genis.removeEventListener('change', boy); };
-  await ciz(p);
+  if (await ciz(p) && ilk > 0) gosterSure(ilk);
 }
 let mikVar = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 function sureAc(n, ilk) {
@@ -486,7 +493,7 @@ function ciz(ayniYer) {
   /* suresi henüz inmemiş sayfalar önce metni bekler */
   const ile = f => { const s = sure(+b); if (!s) return git('sureler'); if (s.a[0]) return f(s.no, +c); ana.innerHTML = `<p class="bekle">${s.ad} suresi açılıyor</p>`;
     yukle(s.no).then(() => { if (no === ziyaret) { f(s.no, +c); scrollTo(0, c ? scrollY : 0); } }).catch(() => { if (no === ziyaret) ana.innerHTML = '<p class="bekle">Sure yüklenemedi. Bağlantını kontrol edip sayfayı yenile.</p>'; }); };
-  const G = {bugun, ezber: () => b ? ile(ezberDers) : tekrar(), sayfa: () => sayfaAc(+b), harfler, harf: () => harf(+b), tecvid: () => b ? kural(b) : tecvid(), sureler, sure: () => ile(sureAc), alistirma: () => alistirma(b)};
+  const G = {bugun, ezber: () => b ? ile(ezberDers) : tekrar(), sayfa: () => sayfaAc(+b, +c), harfler, harf: () => harf(+b), tecvid: () => b ? kural(b) : tecvid(), sureler, sure: () => ile(sureAc), alistirma: () => alistirma(b)};
   (G[a] || bugun)(); const ust = {harf: 'harfler', sure: 'sureler', ezber: 'sureler', sayfa: 'sureler'}[a] || (G[a] ? a : 'bugun');
   $('#nav').innerHTML = NAV.map(([k, t]) => `<a href="#${k}" ${k === ust ? 'aria-current="page"' : ''}>${ikon(k)}${t}</a>`).join('');
   if (!ayniYer) scrollTo(0, 0);
