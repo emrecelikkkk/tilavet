@@ -162,6 +162,39 @@ const tekrarlar = () => SURELER.flatMap(s => s.a.map((_, i) => [s, i + 1])).filt
 const EZBER_SIRA = () => [SURELER[0], ...SURELER.slice(1).reverse()];
 const ilerNokta = s => s.a.length <= 11 ? noktalar(s.a.length, i => al(`a:${s.no}:${i + 1}`), true) : `<span class="soluk kucukyazi">${ezberli(s) ? `${ezberli(s)} / ${s.a.length} ayet ezberinde` : s.a.length + ' ayet'}</span>`;
 
+/* ---------- Telefona yükleme ve internetsiz kullanım (yalnızca manifesti olan sitede) ---------- */
+const UYG = !!$('link[rel=manifest]') && 'serviceWorker' in navigator && 'caches' in window;
+const kurulu = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let kurOlay = null, sesIn = null;
+const kurGoster = () => { const d = $('#kurDg'); if (d) d.hidden = !UYG || kurulu(); const b = $('#kurSatir'); if (b) b.hidden = kurulu(); };
+async function kur() {
+  if (kurOlay) { const o = kurOlay; kurOlay = null; o.prompt(); await o.userChoice; return; }
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1), k = $('#kurKutu');
+  const adim = ios ? ['Bu sayfayı Safari’de aç.', 'Paylaş simgesine dokun.', '“Ana Ekrana Ekle” seçeneğine, sonra “Ekle”ye dokun.'] : /Android/.test(ua) ? ['Tarayıcının menüsünü aç (Chrome’da sağ üstteki üç nokta).', '“Ana ekrana ekle” veya “Uygulamayı yükle” seçeneğine dokun.', '“Yükle”ye dokunarak onayla.'] : ['Bu sayfayı Chrome veya Edge ile aç.', 'Adres çubuğunun sağındaki yükleme simgesine tıkla.', '“Yükle”ye tıklayarak onayla.'];
+  k.innerHTML = `<h2 id="kurBas">Tilavet’i yükle</h2><ol>${adim.map(a => `<li>${a}</li>`).join('')}</ol><p class="soluk">Uygulama zaten yüklüyse ana ekranındaki Tilavet simgesinden aç.</p><form method="dialog"><button class="dg ana">Tamam</button></form>`; k.showModal();
+}
+const sesDosyalari = () => [...KISA.map(s => `ses/sure-${s.no}.json`), ...PARCA.map((_, i) => `ses/k-${i + 1}.mp3`)];
+const sesEksik = async () => { const c = await caches.open('tilavet-ses-1'), var_ = new Set((await c.keys()).map(r => r.url)); return sesDosyalari().filter(u => !var_.has(new URL(u, location.href.split('#')[0]).href)); };
+async function sesCiz() { const y = $('#sesDurum'), d = $('#sesDg'); if (!y) return; const top = sesDosyalari().length, ek = (await sesEksik()).length, o = Math.floor((top - ek) / top * 100); if (!y.isConnected) return;
+  y.textContent = !ek ? 'Bütün sesler telefonunda. Tilavet’i internetsiz dinleyebilirsin.' : sesIn ? `İndiriliyor: %${o}. Bitene kadar uygulama açık kalsın.` : o ? `Seslerin %${o} kadarı telefonunda.` : 'Metin ve mealler internetsiz açılır. Dinlediğin sureler de kendiliğinden saklanır.';
+  $('#sesOlc').hidden = !ek || (!sesIn && !o); $('#sesOlc i').style.width = o + '%'; d.hidden = !ek; d.textContent = sesIn ? 'Durdur' : o ? 'İndirmeye devam et' : 'Bütün sesleri indir (470 MB)'; }
+async function sesIndir() {
+  if (sesIn) { sesIn.abort(); sesIn = null; return sesCiz(); }
+  const k = sesIn = new AbortController(), l = await sesEksik(), c = await caches.open('tilavet-ses-1'); sesCiz();
+  try { await navigator.storage?.persist?.(); const {quota: q = 1e12, usage: u = 0} = await navigator.storage?.estimate?.() || {};
+    if (q - u < l.length * 3.2e6) { k.abort(); sesIn = null; bildir('Telefonda yeterli boş yer yok. Yer açıp yeniden dene.'); return sesCiz(); }
+    const isci = async () => { while (l.length && !k.signal.aborted) { const f = l.shift(), r = await fetch(f, {signal: k.signal}); if (!r.ok) throw Error(r.status); await c.put(f, r); sesCiz(); } };
+    await Promise.all([isci(), isci(), isci()]); if (sesIn === k) { sesIn = null; bildir('Bütün sesler indirildi'); }
+  } catch (e) { if (sesIn === k) { k.abort(); sesIn = null; bildir(e.name === 'QuotaExceededError' ? 'Telefonda yer kalmadı. İndirilenler saklandı.' : 'İndirme yarıda kaldı. Devam etmek için yeniden dokun.'); } }
+  sesCiz();
+}
+if (UYG) {
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); kurOlay = e; kurGoster(); });
+  addEventListener('appinstalled', () => { kurOlay = null; bildir('Tilavet yüklendi. Ana ekranından açabilirsin.'); const d = $('#kurDg'); if (d) d.hidden = true; });
+  $('#kurDg').onclick = kur; kurGoster();
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
 /* ---------- Bugün ---------- */
 function bugun() {
   const n = siradakiHarf(), h = HARFLER[(n || 1) - 1], ilk = n === 1 && !say('');
@@ -186,7 +219,10 @@ function bugun() {
  <div class="sira" style="justify-content:center"><button class="dg dolu" id="gcal">${ikon('cal')}Dinle</button><a class="dg" href="#sure-${gs.no}">${gs.ad} suresi, ${ga}. ayet</a></div></div></section>
 <section class="bant"><div class="iki"><div><h2>${seri > 1 ? seri + ' gündür çalışıyorsun' : seri ? 'Bugün çalıştın' : 'Bugün henüz çalışmadın'}</h2><p class="soluk" style="margin-top:8px">${seri ? 'Az ama her gün çalışmak en kalıcı yoldur.' : 'Bir harf dersi yaklaşık beş dakika sürer.'}</p></div>
  <div class="hafta">${hafta.map((d, i) => `<div class="${al('g:' + gun(d)) ? 'v' : ''} ${i === 6 ? 'bu' : ''}"><i></i>${d.toLocaleDateString('tr', {weekday: 'short'})}</div>`).join('')}</div></div>
+${UYG ? ` <div class="telefon"><h2>Telefonunda</h2><div id="kurSatir"><p><b>Ana ekranına ekle</b><span class="soluk">Tilavet tam ekran, uygulama gibi açılsın.</span></p><button class="dg" id="kurDg2">Uygulamayı yükle</button></div>
+  <div><p><b>İnternetsiz dinle</b><span class="soluk" id="sesDurum" aria-live="off"></span><span class="olc" id="sesOlc" hidden><i></i></span></p><button class="dg" id="sesDg"></button></div></div>` : ''}
  <details style="margin-top:40px"><summary>Kaynaklar</summary><p>Latin harfli okunuş yalnızca yardımcıdır; doğru telaffuz için bir hocadan dinleyerek öğrenmek esastır. Metin: Diyanet mushafı, <a href="https://github.com/alperenugus/Kuran">alperenugus/Kuran</a> (CC BY 4.0). Tecvid işaretleri: <a href="https://github.com/cpfair/quran-tajweed">quran-tajweed</a> (CC BY 4.0, Tanzil metninden uyarlandı). Kelime zamanları: <a href="https://github.com/cpfair/quran-align">quran-align</a> (CC BY 4.0, uyarlandı). Meal: Diyanet Vakfı, <a href="https://github.com/fawazahmed0/quran-api">quran-api</a>. Tilavet: Mahmud Halil el-Husarî (uzun surelerde küçültülmüş ses), <a href="https://everyayah.com">EveryAyah</a>. Kelime sesleri: <a href="https://quran.com">Quran.com</a>. Harf adları: arabic-alphabet-audio (MIT). Hece sesleri: <a href="https://huggingface.co/datasets/Reinjin/Pelafalan_Huruf_Hijaiyah">Pelafalan Huruf Hijaiyah</a> (AFL-3.0). Yazı tipleri: Scheherazade New, Reem Kufi, Albert Sans (OFL).</p></details></section>`;
+  if (UYG) { $('#kurDg2').onclick = kur; $('#sesDg').onclick = sesIndir; kurGoster(); sesCiz(); }
   $('#hses').onclick = e => tekSes(SESLER[(n || 1) - 1].ad, e.currentTarget);
   $('#gcal').onclick = async () => { sus(); calarGoster(`${gs.ad} suresi, ${ga}. ayet`); const j = sira; await ayetCal(gs.no, ga, $('#gay')); if (j === sira) sus(); };
 }

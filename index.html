@@ -5,16 +5,25 @@
 <title>Tilavet</title>
 <meta name="claude:search" content="Kur'an okumayı öğrenme ve ezberleme uygulaması. 28 harf sesli dinlenir, kamış kalem ucuyla yazılır ve sınanır; 16 tecvid kuralı renkli örneklerle, 114 surenin tamamı mushaf sayfalarında dinlenerek okunur, ezber dersi ve aralıklı tekrarla çalışılır. Beyaz zeminde kobalt ve turkuaz İznik çinisi görünümü; öğrenilen her harf duvarda çiniye dönüşür. Elif-Bâ, tecvid ve hafızlık çalışması.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@400..700&family=Albert+Sans:wght@400..700&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1238" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="ikon/192.png">
+<link rel="apple-touch-icon" href="ikon/apple.png">
+<meta name="apple-mobile-web-app-title" content="Tilavet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@400..700&family=Albert+Sans:wght@400..700&display=swap" crossorigin>
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
 <header class="ust">
   <a class="marka" href="#bugun">Tilavet</a>
   <nav id="nav" aria-label="Bölümler"></nav>
+  <button class="dg kucuk" id="kurDg" hidden>Uygulamayı yükle</button>
 </header>
 <main id="ana"><p class="bekle">Uygulama açılıyor</p></main>
 <div id="calar" class="calar" hidden></div>
+<dialog id="kurKutu" class="kurkutu" aria-labelledby="kurBas"></dialog>
 <div id="bildir" class="bildir" role="status" hidden></div>
 <script src="veri.js"></script>
 <script src="cizim.js"></script>
